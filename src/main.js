@@ -1,3 +1,4 @@
+import { installXR } from './pico.mjs';
 import * as THREE from 'three';
 import { createSky } from './sky.js';
 import { createPost } from './renderer/post.js';
@@ -456,6 +457,7 @@ if (!SHOT) {
 audio.onWave((w) => surf.pushAudioWave({ visualT0: elapsed + (w.t - w.now), k: w.k, size: w.size, runup: w.runup, z: w.z }));
 
 function onResize() {
+  if (renderer.xr.isPresenting) return;
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(pixelRatio());   // devicePixelRatio can change (zoom, other screen)
@@ -609,13 +611,22 @@ let profT = 0;
 const profFrame = {};
 const prof = (k) => { if (!PROF) return; const n = performance.now(); PROF[k] = (PROF[k] ?? 0) * 0.97 + (n - profT) * 0.03; profFrame[k] = +(n - profT).toFixed(2); profT = n; };
 window.__prof = () => PROF && Object.fromEntries(Object.entries(PROF).map(([k, v]) => [k, +v.toFixed(2)]));
+let vr, oldStick, wasActive;
 function frame(t) {
+  if (vr?.active) {
+    if (!vr.begin(t)) return;
+    controls.active = true;
+    controls.stick.x = vehicles.riding ? vr.drive : vr.x;
+    controls.stick.y = vehicles.riding ? vr.thrust : vr.y;
+    controls.brakeHeld = vehicles.riding && (vr.action || vr.grip);
+    if (!vehicles.riding && vr.pressed) controls.jump();
+  }
   const cpu0 = performance.now();
   profT = cpu0;
   timer.update(t);
   const rawDt = timer.getDelta();
   const dt = Math.min(rawDt, 0.1);
-  dynamicResolution(rawDt);
+  if (!vr?.active) dynamicResolution(rawDt);
   gpuGuard();
   elapsed = SHOT ? FROZEN_TIME : elapsed + dt;
   fpsAcc += dt; fpsFrames++;
@@ -681,7 +692,8 @@ function frame(t) {
   gpuTimer?.begin(frames);
   prof('pre-render');
   const profT0 = performance.now();
-  if (CAPTURE && params.has('dry')) { /* (capture dry run: the autopilot without drawing) */ }
+  if (vr?.active) vr.draw();
+  else if (CAPTURE && params.has('dry')) { /* (capture dry run: the autopilot without drawing) */ }
   else if (params.has('nopost')) renderer.render(scene, camera);
   else post.render(elapsed);
   gpuTimer?.end();
@@ -846,4 +858,24 @@ if (CAPTURE) {
   document.body.classList.remove('loading');
   window.__director = director;
   window.__capture = createStepper({ frame, audio, director, fps: CAPTURE_FPS });
-} else renderer.setAnimationLoop(frame);
+} else {
+  vr = installXR(THREE, renderer, scene, camera, {
+    title: '滨海公路|Ocean Drive', sides: 12, colors: ['#2b1837', '#ff9c87', '#fff2d8'],
+    icon: 'M-37 0 A37 37 0 0 1 37 0 Z M-34 9 H34 M-27 18 H27 M-17 27 H17 M-9 36 H9',
+    hint: '右捏前进 · 左捏跳跃或刹车 · 摇杆驾驶|R move · L jump or brake · Stick to drive',
+    enter() { oldStick = controls.stick; wasActive = controls.active; controls.stick = {x:0,y:0}; begin(); },
+    release() { controls.brakeHeld = false; if (controls.stick) controls.stick.x = controls.stick.y = 0; },
+    leave() { controls.stick = oldStick; controls.active = wasActive; },
+    actions: [['互动 / 乘车|Interact', () => {
+      if (mission?.state === 'intro') mission.go();
+      else if (mission?.state === 'won' || mission?.state === 'lost') mission.close();
+      else if (mission?.state !== 'run' || !mission.reboot()) vehicles.toggle();
+    }], ['换视角|View', () => vehicles.toggleView()], ['任务 / 重试|Mission', () => {
+      if (mission?.state === 'won' || mission?.state === 'lost') mission.retry();
+      else if (mission?.state === 'idle') mission.intro();
+      else if (mission?.state === 'intro') mission.go();
+      else if (mission?.state === 'run') mission.reboot();
+    }]],
+  });
+  renderer.setAnimationLoop(frame);
+}

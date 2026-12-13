@@ -39,7 +39,7 @@ function detect() {
   const strong = discrete && /RTX\s?[2-9]\d{2,3}|RTX\s?A\d{4}|GTX 16\d\d|Radeon (\(TM\) )?RX [6-9]\d{3}/i.test(r) &&
     !/Laptop|Max-Q|Mobile/i.test(r);
   let tier;
-  if (phone || software) tier = 'low';
+  if (phone || software || /pico|quest/i.test(ua)) tier = 'low';
   else if (tablet) tier = 'medium';
   else if (discrete) tier = 'high';
   else if (integrated) tier = 'medium';
