@@ -860,6 +860,7 @@ if (CAPTURE) {
   window.__capture = createStepper({ frame, audio, director, fps: CAPTURE_FPS });
 } else {
   vr = installXR(THREE, renderer, scene, camera, {
+    resolution: .48,
     title: '滨海公路|Ocean Drive', sides: 12, colors: ['#2b1837', '#ff9c87', '#fff2d8'],
     icon: 'M-37 0 A37 37 0 0 1 37 0 Z M-34 9 H34 M-27 18 H27 M-17 27 H17 M-9 36 H9',
     hint: '右捏前进 · 左捏跳跃或刹车 · 摇杆驾驶|R move · L jump or brake · Stick to drive',

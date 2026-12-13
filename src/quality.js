@@ -80,6 +80,12 @@ const forced = params.get('shot') === '1' ? 'high' : params.get('quality');
 const tier = TIERS[forced] ? forced : d.tier;
 
 export const QUALITY = { tier, detected: d.tier, gpu: d.gpu, why: d.why, ...TIERS[tier] };
+if (tier === 'low' && /PicoBrowser|Quest|OculusBrowser/i.test(navigator.userAgent)) {
+  Object.assign(QUALITY, {
+    shadowMap: [1024, 512], shadowStep: 4, cloudOctaves: 2,
+    oceanGrid: { rings: 120, segs: 96 }, sandRows: 150, wrack: 1200, farFoliage: .25, hotelFar: 310,
+  });
+}
 // a strong desktop GPU driving up to ~1080p native: the 8192 sun map (same filter)
 const screenPx = screen.width * screen.height * devicePixelRatio ** 2;
 if (tier === 'high' && params.get('shot') !== '1' && d.strong && screenPx <= 2.3e6 && d.gpu.maxTex >= 8192 && !params.has('lowshadow')) {
